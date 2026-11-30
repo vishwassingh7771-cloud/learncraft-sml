@@ -1,26 +1,53 @@
 @echo off
+setlocal
 title LearnCraft AI - Final Project Demo
-color 0B
-echo =====================================================================
-echo           LEARNCRAFT AI - FINAL PROJECT DEMO LAUNCHER     
-echo     UN-SDG Goal 4: Quality Education -- Dynamic Curriculum Engine
-echo =====================================================================
+set "HEALTH=http://localhost:5000/api/health"
+
+echo LearnCraft AI demo
 echo.
-echo [1/2] Opening Interactive Web Prototype in your default browser...
+where node >nul 2>nul
+if errorlevel 1 (
+  echo Node.js was not found, so the page will open in offline mode.
+  echo Install it from https://nodejs.org to get AI-written lessons.
+  goto open
+)
+
+curl -s -f -m 2 -o nul %HEALTH%
+if not errorlevel 1 (
+  echo The backend is already running.
+  goto open
+)
+
+if not exist "%~dp0backend\node_modules" (
+  echo Installing backend packages, first run only...
+  pushd "%~dp0backend"
+  call npm install
+  popd
+)
+
+echo Starting the backend. Keep its window open during the demo.
+start "LearnCraft AI Backend" /d "%~dp0backend" cmd /k node server.js
+
+echo Waiting for the backend, this can take up to a minute...
+set /a TRIES=0
+:wait
+curl -s -f -m 2 -o nul %HEALTH%
+if not errorlevel 1 goto ready
+set /a TRIES+=1
+if %TRIES% geq 60 (
+  echo The backend is slow to start. Opening the page anyway;
+  echo it will connect by itself once the backend is up.
+  goto open
+)
+ping -n 2 127.0.0.1 >nul
+goto wait
+
+:ready
+echo The backend is ready.
+
+:open
+echo Opening the app...
 start "" "%~dp0index.html"
-echo       - Web prototype opened successfully in your browser!
 echo.
-echo [2/2] Launching Backend REST API Server on Port 5000...
-cd /d "%~dp0backend"
-start "LearnCraft AI Backend" cmd /k "node server.js"
-echo       - Backend server launched in separate console!
-echo.
-echo =====================================================================
-echo  Final deliverables in this folder:
-echo   - LearnCraft_AI_Final_Project_Report.pdf / .docx
-echo   - LearnCraft_AI_Final_Presentation.pptx
-echo   - results\figures (all plots), models\ (trained models)
-echo =====================================================================
-echo.
-echo Press any key to close this launcher window (server and UI will stay open).
+echo Press any key to close this window. The backend window stays open.
 pause >nul

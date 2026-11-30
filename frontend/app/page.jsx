@@ -54,10 +54,17 @@ export default function Home() {
   const lessonRef = useRef(null);
 
   useEffect(() => {
-    fetch(`${API}/api/health`, { signal: AbortSignal.timeout(1500) })
+    let timer, stopped = false;
+    const check = () => fetch(`${API}/api/health`, { signal: AbortSignal.timeout(1500) })
       .then((r) => r.json())
-      .then((j) => setBackend(j.aiMode === 'gemini' ? 'gemini' : 'simulator'))
-      .catch(() => setBackend(false));
+      .then((j) => { if (!stopped) setBackend(j.aiMode === 'gemini' ? 'gemini' : 'simulator'); })
+      .catch(() => {
+        if (stopped) return;
+        setBackend(false);
+        timer = setTimeout(check, 3000);                 // the backend may still be starting: keep looking
+      });
+    check();
+    return () => { stopped = true; clearTimeout(timer); };
   }, []);
 
   const stopReading = useCallback(() => {
@@ -107,7 +114,12 @@ export default function Home() {
   }, [backend, grade, level, subject, topic, stopReading]);
 
   // first lesson once we know whether the backend is up
-  useEffect(() => { if (backend !== null) createLesson({ scroll: false }); }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
+  const started = useRef(false);
+  useEffect(() => {
+    if (backend === null || started.current) return;     // do not replace a lesson when the backend connects later
+    started.current = true;
+    createLesson({ scroll: false });
+  }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // score the rendered lesson with the ML model (same text the student sees)
   useEffect(() => {
